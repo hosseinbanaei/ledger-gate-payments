@@ -1,0 +1,17 @@
+{
+  "uid": "ledgergate",
+  "title": "LedgerGate",
+  "schemaVersion": 41,
+  "refresh": "10s",
+  "time": {"from": "now-30m", "to": "now"},
+  "panels": [
+    {"id": 1, "type": "timeseries", "title": "Requests per second by route", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "reqps"}, "overrides": []}, "targets": [{"refId": "A", "expr": "sum by (route) (rate(lg_http_requests_total[1m]))"}]},
+    {"id": 2, "type": "timeseries", "title": "Request latency p95 by route", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []}, "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, route) (rate(lg_http_request_duration_seconds_bucket[5m])))"}]},
+    {"id": 3, "type": "timeseries", "title": "Server error rate", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "percentunit"}, "overrides": []}, "targets": [{"refId": "A", "expr": "sum(rate(lg_http_requests_total{status=~\"5..\"}[5m])) / sum(rate(lg_http_requests_total[5m]))"}]},
+    {"id": 4, "type": "timeseries", "title": "Payments by status", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []}, "targets": [{"refId": "A", "expr": "max by (status, rail) (lg_payments)"}]},
+    {"id": 5, "type": "timeseries", "title": "Webhook attempts per second", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "ops"}, "overrides": []}, "targets": [{"refId": "A", "expr": "sum by (outcome) (rate(lg_webhook_attempt_duration_seconds_count[1m]))"}]},
+    {"id": 6, "type": "timeseries", "title": "Webhook deliveries by status", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []}, "targets": [{"refId": "A", "expr": "max by (status) (lg_webhook_deliveries)"}]},
+    {"id": 7, "type": "timeseries", "title": "Database connections", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 24}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []}, "targets": [{"refId": "A", "expr": "sum by (instance, state) (lg_db_connections)"}]},
+    {"id": 8, "type": "timeseries", "title": "Worker heartbeat age", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 24}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []}, "targets": [{"refId": "A", "expr": "max(lg_worker_heartbeat_age_seconds)"}]}
+  ]
+}

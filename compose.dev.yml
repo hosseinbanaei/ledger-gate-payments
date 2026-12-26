@@ -1,0 +1,75 @@
+# Local development: adds a private Anvil chain, the webhook receiver and monitoring.
+# Not for public deployment: it relaxes cookie and webhook address protections.
+x-dev: &dev
+  LG_DATABASE_URL: postgres://lg:${POSTGRES_PASSWORD}@db:5432/lg?sslmode=disable
+  LG_SECRET_KEY: ${LG_SECRET_KEY}
+  LG_ADDR: 0.0.0.0:8080
+  LG_METRICS_ADDR: 0.0.0.0:9090
+  LG_COOKIE_SECURE: "false"
+  LG_ALLOW_PRIVATE_WEBHOOKS: "true"
+  LG_DEMO_WEBHOOK_URL: http://receiver:8081/webhooks
+  LG_DEMO_WEBHOOK_SECRET: ${LG_DEMO_WEBHOOK_SECRET:?set LG_DEMO_WEBHOOK_SECRET}
+  LG_RATE_LIMIT: ${LG_RATE_LIMIT:-20}
+  LG_ANVIL_RPC_URL: http://anvil:8545
+  # First contract deployed by Anvil's first account.
+  LG_ANVIL_CONTRACT: "0x5FbDB2315678afecb367f032d93F642f64180aa3"
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+
+services:
+  anvil:
+    image: ghcr.io/foundry-rs/foundry:v1.11.0
+    entrypoint: ["anvil", "--host", "0.0.0.0", "--block-time", "2"]
+
+  deploy-contract:
+    image: ghcr.io/foundry-rs/foundry:v1.11.0
+    user: root
+    volumes: ["./contracts:/contracts:ro", "./scripts/deploy-anvil.sh:/deploy.sh:ro"]
+    working_dir: /tmp
+    entrypoint: ["sh", "/deploy.sh"]
+    depends_on: [anvil]
+
+  api:
+    environment: {<<: *dev, OTEL_SERVICE_NAME: ledgergate-api}
+    depends_on:
+      db: {condition: service_healthy}
+      deploy-contract: {condition: service_completed_successfully}
+
+  worker:
+    environment: {<<: *dev, OTEL_SERVICE_NAME: ledgergate-worker}
+    depends_on:
+      db: {condition: service_healthy}
+      deploy-contract: {condition: service_completed_successfully}
+
+  receiver:
+    image: ledgergate:local
+    command: ["receiver"]
+    environment:
+      LG_RECEIVER_ADDR: 0.0.0.0:8081
+      LG_DEMO_WEBHOOK_SECRET: ${LG_DEMO_WEBHOOK_SECRET}
+    ports: ["127.0.0.1:${LG_RECEIVER_PORT:-8081}:8081"]
+    depends_on: [api]
+
+  prometheus:
+    profiles: [observability]
+    image: prom/prometheus:v3.17.0
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports: ["127.0.0.1:9095:9090"]
+
+  grafana:
+    profiles: [observability]
+    image: grafana/grafana:13.4.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3005:3000"]
+
+  jaeger:
+    profiles: [observability]
+    image: jaegertracing/jaeger:2.23.0
+    ports: ["127.0.0.1:16686:16686"]

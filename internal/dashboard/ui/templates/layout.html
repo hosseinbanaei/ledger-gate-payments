@@ -1,0 +1,72 @@
+{{define "head"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · LedgerGate</title>
+<link rel="stylesheet" href="/dashboard/static/app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <a class="brand" href="/dashboard/"><span aria-hidden="true">⊟</span> LedgerGate</a>
+  <span class="stamp">Sandbox · no real money</span>
+  {{if .DemoKey}}<button type="button" class="link" data-reset>Reset demo data</button>{{end}}
+  {{if .Merchant}}<form method="post" action="/dashboard/signout"><button class="link">Sign out {{.Merchant}}</button></form>{{end}}
+</header>
+{{if .Merchant}}<nav aria-label="Sections">
+  <a href="/dashboard/" {{if eq .Page "overview"}}aria-current="page"{{end}}>Overview</a>
+  <a href="/dashboard/payments" {{if eq .Page "payments"}}aria-current="page"{{end}}>Payments</a>
+  <a href="/dashboard/ledger" {{if eq .Page "ledger"}}aria-current="page"{{end}}>Ledger</a>
+  <a href="/dashboard/webhooks" {{if eq .Page "webhooks"}}aria-current="page"{{end}}>Webhooks</a>
+  <a href="/dashboard/reconciliation" {{if eq .Page "reconciliation"}}aria-current="page"{{end}}>Reconciliation</a>
+  <a href="/dashboard/testnet" {{if eq .Page "testnet"}}aria-current="page"{{end}}>Chain</a>
+  <a href="/dashboard/keys" {{if eq .Page "keys"}}aria-current="page"{{end}}>API keys</a>
+  <a href="/dashboard/docs" {{if eq .Page "docs"}}aria-current="page"{{end}}>Guide</a>
+</nav>{{end}}
+{{if .DemoKey}}<p class="demo">Browser demo: the backend is <strong>simulated</strong> inside this tab. There is no server, database or real money. Your data stays in this tab and resets when you close it.</p>{{end}}
+<main id="main">
+<h1>{{.Title}}</h1>
+{{end}}
+
+{{define "foot"}}</main>
+</body>
+</html>{{end}}
+
+{{define "problem"}}{{template "head" .}}<p class="notice">{{.Message}}</p><p><a href="/dashboard/">Back to the dashboard</a></p>{{template "foot"}}{{end}}
+
+{{define "status"}}<span class="status s-{{.}}">{{words .}}</span>{{end}}
+{{define "env"}}<span class="env e-{{.}}">{{words .}}</span>{{end}}
+
+{{define "paymentTable"}}
+<div class="scroll"><table>
+<thead><tr><th>Payment</th><th>Description</th><th class="num">Amount</th><th>Status</th><th>Environment</th><th>Created (UTC)</th></tr></thead>
+<tbody>{{range .}}<tr>
+  <td><a href="/dashboard/payments/{{.ID}}"><code>{{.ID}}</code></a></td><td>{{.Description}}</td>
+  <td class="num">{{money .Amount .Currency}}</td><td>{{template "status" .Status}}</td>
+  <td>{{template "env" .Environment}}</td><td>{{when .CreatedAt}}</td>
+</tr>{{else}}<tr><td colspan="6">No payments yet.</td></tr>{{end}}</tbody>
+</table></div>
+{{end}}
+
+{{define "balanceTable"}}
+<div class="scroll"><table>
+<thead><tr><th>Account</th><th>Type</th><th>Rail</th><th class="num">Debits</th><th class="num">Credits</th><th class="num">Balance</th></tr></thead>
+<tbody>{{range .}}<tr><td>{{words .Account}}</td><td>{{.Type}}</td><td>{{words .Rail}}</td>
+<td class="num">{{money .Debits .Currency}}</td><td class="num">{{money .Credits .Currency}}</td>
+<td class="num"><strong>{{money .Balance .Currency}}</strong></td></tr>{{else}}<tr><td colspan="6">Nothing has been posted.</td></tr>{{end}}</tbody>
+</table></div>
+{{end}}
+
+{{define "entry"}}
+<article class="entry">
+  <header><strong>#{{.ID}} {{.Description}}</strong> <code>{{.SourceRef}}</code>
+  {{with .ReversesID}}<span class="status s-reversed">reverses #{{.}}</span>{{end}}<time>{{when .PostedAt}}</time></header>
+  <table><thead><tr><th>Account</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
+  {{$currency := .Currency}}
+  {{range .Lines}}<tr><td {{if .Credit}}class="credit"{{end}}>{{words .Account}}</td>
+  <td class="num">{{if .Debit}}{{money .Debit $currency}}{{end}}</td>
+  <td class="num">{{if .Credit}}{{money .Credit $currency}}{{end}}</td></tr>{{end}}
+  </tbody></table>
+</article>
+{{end}}

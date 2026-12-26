@@ -1,0 +1,59 @@
+/* Accounting paper: ink on ruled ledger stock, figures in a fixed-width face. */
+:root {
+  --paper: #f4f1e6; --sheet: #fbfaf4; --ink: #17231d; --muted: #56655c; --rule: #c9d6c6;
+  --green: #14543a; --red: #9b2c1f; --amber: #7a5200; --blue: #1d4a78;
+  --mono: ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 Charter, "Bitstream Charter", "Source Serif 4", Georgia, serif; }
+header { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: center; padding: .8rem clamp(1rem, 4vw, 3rem); border-bottom: 3px double var(--green); }
+header form { margin-left: auto; }
+.brand { font: 700 1.15rem var(--mono); color: var(--green); text-decoration: none; }
+.stamp { font: .75rem var(--mono); text-transform: uppercase; letter-spacing: .08em; border: 1.5px solid var(--red); color: var(--red); padding: .1rem .5rem; transform: rotate(-1.5deg); }
+nav { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; padding: .5rem clamp(1rem, 4vw, 3rem); border-bottom: 1px solid var(--rule); font-family: var(--mono); font-size: .85rem; }
+nav a { color: var(--muted); text-decoration: none; padding: .25rem 0; }
+nav a[aria-current] { color: var(--ink); border-bottom: 2px solid var(--red); }
+main { padding: 1rem clamp(1rem, 4vw, 3rem) 4rem; max-width: 74rem; }
+h1 { font-size: 1.7rem; margin: .6rem 0 1rem; overflow-wrap: anywhere; }
+h2 { font-size: 1.05rem; margin: 2rem 0 .6rem; border-bottom: 1px solid var(--ink); }
+a { color: var(--blue); }
+code, pre, .num, time { font-family: var(--mono); font-size: .83em; }
+code { overflow-wrap: anywhere; }
+pre { background: var(--sheet); border-left: 3px solid var(--green); padding: .8rem 1rem; overflow-x: auto; }
+.lead { font-size: 1.25rem; max-width: 36rem; }
+.notice { border: 1.5px solid var(--amber); background: #fff6dd; padding: .7rem 1rem; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; background: var(--sheet); }
+th, td { text-align: left; padding: .4rem .6rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font: 600 .72rem var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+th.num, td.num { border-left: 1px solid #e3c2bc; }
+th.num { font-size: .72rem; }
+.credit { padding-left: 2.2rem; }
+.entry { margin: 0 0 1.25rem; }
+.entry header { padding: .3rem 0; border: 0; gap: .25rem .75rem; }
+.entry time { margin-left: auto; color: var(--muted); }
+.status, .env { font: .75rem var(--mono); padding: .05rem .45rem; border: 1px solid currentColor; white-space: nowrap; }
+.status { border-radius: 1rem; color: var(--muted); }
+.s-succeeded { color: var(--green); }
+.s-declined, .s-failed, .s-reversed { color: var(--red); }
+.s-pending, .s-requires_confirmation { color: var(--amber); }
+.e-simulated { border-style: dashed; color: var(--muted); }
+.e-local_chain { color: var(--blue); }
+.e-testnet { background: var(--blue); border-color: var(--blue); color: #fff; }
+dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .3rem 1.5rem; }
+dt { font: .8rem var(--mono); color: var(--muted); }
+dd { margin: 0; }
+form { display: inline-block; margin: .25rem .25rem .25rem 0; }
+form.row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+label { display: flex; flex-direction: column; font: .78rem var(--mono); color: var(--muted); gap: .2rem; }
+input, select, button { font: .9rem var(--mono); padding: .45rem .6rem; border: 1px solid var(--ink); border-radius: 2px; background: var(--sheet); color: var(--ink); max-width: 100%; }
+button { background: var(--green); border-color: var(--green); color: #fff; cursor: pointer; }
+button.link { background: none; border: 0; color: var(--blue); text-decoration: underline; padding: 0; }
+:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+.counts { display: flex; flex-wrap: wrap; gap: .75rem; list-style: none; padding: 0; }
+.counts a { display: flex; flex-direction: column; min-width: 8rem; padding: .5rem .8rem; background: var(--sheet); border: 1px solid var(--rule); text-decoration: none; color: var(--muted); font: .75rem var(--mono); }
+.counts b { font-size: 1.6rem; color: var(--ink); }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 1rem; top: 1rem; background: var(--sheet); padding: .5rem; }
+.demo { margin: 0; padding: .6rem clamp(1rem, 4vw, 3rem); background: #fff6dd; border-bottom: 1px solid var(--amber); font-size: .9rem; }

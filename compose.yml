@@ -1,0 +1,58 @@
+# Production-shaped base: database, API and worker. Put a TLS reverse proxy in front of the API.
+name: ledgergate
+
+x-app: &app
+  build: .
+  image: ledgergate:local
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-env: &env
+  LG_DATABASE_URL: postgres://lg:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/lg?sslmode=disable
+  LG_SECRET_KEY: ${LG_SECRET_KEY:?set LG_SECRET_KEY}
+  LG_ADDR: 0.0.0.0:8080
+  LG_METRICS_ADDR: 0.0.0.0:9090
+  LG_TRUST_PROXY: ${LG_TRUST_PROXY:-false}
+  LG_RATE_LIMIT: ${LG_RATE_LIMIT:-20}
+  LG_FEE_BPS: ${LG_FEE_BPS:-250}
+  LG_CONFIRMATIONS: ${LG_CONFIRMATIONS:-3}
+  LG_SEPOLIA_RPC_URL: ${LG_SEPOLIA_RPC_URL:-}
+  LG_SEPOLIA_CONTRACT: ${LG_SEPOLIA_CONTRACT:-}
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+
+services:
+  db:
+    image: postgres:19-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lg
+      POSTGRES_DB: lg
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes: ["db:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "lg"]
+      interval: 3s
+      retries: 20
+
+  api:
+    <<: *app
+    command: ["api"]
+    environment: {<<: *env, OTEL_SERVICE_NAME: ledgergate-api}
+    depends_on:
+      db: {condition: service_healthy}
+    ports: ["127.0.0.1:${LG_PORT:-8080}:8080"]
+    healthcheck:
+      test: ["CMD", "/ledgergate", "health"]
+      interval: 10s
+
+  worker:
+    <<: *app
+    command: ["worker"]
+    environment: {<<: *env, OTEL_SERVICE_NAME: ledgergate-worker}
+    depends_on:
+      db: {condition: service_healthy}
+
+volumes:
+  db:

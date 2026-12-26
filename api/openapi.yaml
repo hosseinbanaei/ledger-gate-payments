@@ -1,0 +1,228 @@
+openapi: 3.1.0
+info:
+  title: LedgerGate API
+  version: "1.0"
+  description: |
+    Demonstration payment API. No real money moves.
+
+    Amounts are integers in minor units (cents; ETH in gwei). Money-moving requests require an
+    `Idempotency-Key`: a retry with the same key and body returns the first response with
+    `Idempotent-Replayed: true`; the same key with another request is refused with 422.
+
+    Webhooks are POSTed with `LedgerGate-Signature: t=<unix>,v1=<hex>`, where `v1` is
+    HMAC-SHA256 of `t + "." + body`. During secret rotation there are two `v1` values.
+    Reject timestamps older than five minutes and deduplicate by event `id`.
+
+    Event types: `payment.created`, `payment.requires_confirmation`, `payment.pending`,
+    `payment.succeeded`, `payment.declined`, `payment.failed`, `payment.expired`,
+    `payment.reversed`, `refund.succeeded`.
+security:
+  - apiKey: []
+paths:
+  /v1/merchants:
+    post:
+      summary: Register a merchant and receive its first API key
+      security: []
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/Registration"}}}}
+      responses:
+        "201": {description: "`merchant` and `api_key` (shown only once)"}
+        "400": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+  /v1/merchant:
+    get:
+      summary: The authenticated merchant
+      responses: {"200": {description: Merchant}}
+  /v1/api-keys:
+    get:
+      summary: List active keys
+      responses: {"200": {description: Keys (prefixes only)}}
+    post:
+      summary: Create a key
+      responses: {"201": {description: "`key` and `api_key` (shown only once)"}, "409": {$ref: "#/components/responses/Error"}}
+  /v1/api-keys/{id}:
+    delete:
+      summary: Revoke a key, optionally after a grace period
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - {name: grace_seconds, in: query, schema: {type: integer, minimum: 0, maximum: 604800}}
+      responses: {"200": {description: Revoked}, "409": {$ref: "#/components/responses/Error"}}
+  /v1/payments:
+    get:
+      summary: List payments, newest first
+      parameters:
+        - {name: status, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, maximum: 100}}
+      responses: {"200": {description: "`data`: array of Payment"}}
+    post:
+      summary: Create a payment intent
+      parameters: [{$ref: "#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CreatePayment"}
+            examples:
+              card: {value: {amount: 4200, currency: USD, description: Order 1001}}
+              chain: {value: {amount: 25000000, currency: ETH, rail: sim_chain}}
+      responses:
+        "201": {$ref: "#/components/responses/Payment"}
+        "400": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+  /v1/payments/{id}:
+    get:
+      summary: Payment status
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      responses: {"200": {$ref: "#/components/responses/Payment"}, "404": {$ref: "#/components/responses/Error"}}
+  /v1/payments/{id}/confirm:
+    post:
+      summary: Confirm a simulator payment with a test method
+      parameters: [{$ref: "#/components/parameters/Id"}, {$ref: "#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [payment_method]
+              properties:
+                payment_method:
+                  type: string
+                  enum: [tok_success, tok_decline, tok_fail, tok_pending, tok_expire, tok_settle_short, tok_settle_missing]
+      responses: {"200": {$ref: "#/components/responses/Payment"}, "409": {$ref: "#/components/responses/Error"}}
+  /v1/payments/{id}/refunds:
+    get:
+      summary: Refunds of a payment
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      responses: {"200": {description: "`data`: array of refunds"}}
+    post:
+      summary: Refund all or part of a simulator payment (the fee is not returned)
+      parameters: [{$ref: "#/components/parameters/Id"}, {$ref: "#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount: {type: integer, description: Omit to refund the remainder}
+                reason: {type: string, maxLength: 500}
+      responses: {"201": {description: Refund}, "409": {$ref: "#/components/responses/Error"}, "422": {$ref: "#/components/responses/Error"}}
+  /v1/test/payments/{id}/chain-pay:
+    post:
+      summary: Play the payer on the simulated or local chain
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      requestBody:
+        content: {application/json: {schema: {type: object, properties: {amount: {type: integer, description: gwei}}}}}
+      responses: {"202": {description: "`transaction_hash`"}, "422": {$ref: "#/components/responses/Error"}}
+  /v1/ledger/entries:
+    get:
+      summary: Journal entries with their lines
+      parameters:
+        - {name: source_ref, in: query, schema: {type: string}, example: "payment:pay_..."}
+        - {name: before, in: query, schema: {type: integer}}
+        - {name: limit, in: query, schema: {type: integer, maximum: 200}}
+      responses: {"200": {description: "`data`: array of entries"}}
+  /v1/ledger/balances:
+    get:
+      summary: Balances derived from journal lines
+      responses: {"200": {description: "`data`: array of balances"}}
+  /v1/webhook-endpoints:
+    get:
+      summary: List endpoints
+      responses: {"200": {description: "`data`: array of endpoints"}}
+    post:
+      summary: Add an endpoint
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [url], properties: {url: {type: string, format: uri}}}}}
+      responses: {"201": {description: "`endpoint` and `secret` (shown only once)"}, "400": {$ref: "#/components/responses/Error"}}
+  /v1/webhook-endpoints/{id}:
+    delete:
+      summary: Disable an endpoint
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      responses: {"200": {description: Disabled}}
+  /v1/webhook-endpoints/{id}/rotate-secret:
+    post:
+      summary: Rotate the signing secret
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - {name: overlap_seconds, in: query, schema: {type: integer, default: 86400, maximum: 604800}}
+      responses: {"200": {description: "New `secret`"}}
+  /v1/webhook-deliveries:
+    get:
+      summary: Latest deliveries with attempt history
+      responses: {"200": {description: "`data`: array of deliveries"}}
+  /v1/events:
+    get:
+      summary: Latest events
+      responses: {"200": {description: "`data`: array of events"}}
+  /v1/events/{id}/replay:
+    post:
+      summary: Deliver an event again to all enabled endpoints
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      responses: {"202": {description: "`queued`"}}
+  /v1/reconciliation/runs:
+    get:
+      summary: Latest reconciliation runs
+      responses: {"200": {description: "`data`: array of runs"}}
+    post:
+      summary: Reconcile now
+      responses: {"201": {description: Run with its issues}}
+  /healthz:
+    get: {summary: Liveness, security: [], responses: {"200": {description: Alive}}}
+  /readyz:
+    get: {summary: Readiness, security: [], responses: {"200": {description: Ready}, "503": {description: Database unavailable}}}
+components:
+  securitySchemes:
+    apiKey: {type: http, scheme: bearer}
+  parameters:
+    Id: {name: id, in: path, required: true, schema: {type: string}}
+    IdempotencyKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, maxLength: 200}}
+  responses:
+    Payment:
+      description: Payment
+      content: {application/json: {schema: {$ref: "#/components/schemas/Payment"}}}
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: object
+                properties: {code: {type: string}, message: {type: string}, request_id: {type: string}}
+  schemas:
+    Registration:
+      type: object
+      required: [name, email]
+      properties: {name: {type: string, maxLength: 100}, email: {type: string, format: email}}
+    CreatePayment:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount: {type: integer, minimum: 1}
+        currency: {type: string, enum: [USD, EUR, GBP, JPY, ETH]}
+        rail: {type: string, enum: [simulator, sim_chain, anvil, sepolia], default: simulator}
+        description: {type: string, maxLength: 500}
+        expires_in: {type: integer, minimum: 5, maximum: 86400, default: 1800}
+    Payment:
+      type: object
+      properties:
+        id: {type: string}
+        amount: {type: integer}
+        currency: {type: string}
+        rail: {type: string}
+        environment: {type: string, enum: [simulated, local_chain, testnet]}
+        status: {type: string, enum: [requires_confirmation, pending, succeeded, declined, failed, expired, reversed]}
+        fee: {type: integer}
+        refunded_amount: {type: integer}
+        expires_at: {type: string, format: date-time}
+        crypto:
+          type: object
+          properties:
+            contract: {type: string}
+            reference: {type: string, description: "bytes32 argument of pay()"}
+            received: {type: integer}
+            confirmations: {type: integer}
+            required_confirmations: {type: integer}
+            transaction_hash: {type: string}

@@ -1,0 +1,14 @@
+groups:
+  - name: ledgergate
+    rules:
+      - alert: DatabaseDown
+        expr: min(lg_db_up) == 0
+        for: 1m
+      - alert: WorkerStalled
+        expr: min(lg_worker_heartbeat_age_seconds) > 30
+        for: 1m
+      - alert: HighServerErrorRate
+        expr: sum(rate(lg_http_requests_total{status=~"5.."}[5m])) / sum(rate(lg_http_requests_total[5m])) > 0.02
+        for: 5m
+      - alert: WebhookFailures
+        expr: increase(lg_webhook_attempt_duration_seconds_count{outcome="failed"}[10m]) > 0

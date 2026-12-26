@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+bin/
+coverage.out
+load/results/
+dist-demo/
+__pycache__/

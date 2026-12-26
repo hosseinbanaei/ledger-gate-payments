@@ -1,0 +1,145 @@
+{{define "login"}}{{template "head" .}}
+<p class="lead">A payment API with a double-entry ledger you can inspect line by line.</p>
+{{with .Message}}<p class="notice">{{.}}</p>{{end}}
+{{with .DemoKey}}<p class="notice">Public demo account. API key: <code>{{.}}</code></p>{{end}}
+<section><h2>Open a sandbox</h2>
+<p>Creates a private test merchant with sample payments. No registration.</p>
+<form method="post" action="/dashboard/sandbox"><button>Open a sandbox</button></form></section>
+<section><h2>Use your own test key</h2>
+<form method="post" action="/dashboard/signin">
+<label>API key <input type="password" name="api_key" required autocomplete="off" {{with .DemoKey}}value="{{.}}"{{end}}></label>
+<button>Sign in</button></form></section>
+{{template "foot"}}{{end}}
+
+{{define "overview"}}{{template "head" .}}
+<p>Worker: {{if .Data.Worker}}<span class="status s-succeeded">running</span>{{else}}<span class="status s-failed">not running</span> Webhooks and pending payments will not progress.{{end}}</p>
+<ul class="counts">{{range $status, $n := .Data.Counts}}<li><a href="/dashboard/payments?status={{$status}}"><b>{{$n}}</b>{{words $status}}</a></li>{{end}}</ul>
+<h2>Balances</h2>{{template "balanceTable" .Data.Balances}}
+<h2>Latest payments</h2>{{template "paymentTable" .Data.Payments}}
+{{template "foot"}}{{end}}
+
+{{define "payments"}}{{template "head" .}}
+<section><h2>New payment</h2>
+<form method="post" action="/dashboard/payments" class="row">
+<label>Amount <input name="amount" required inputmode="decimal" value="42.00"></label>
+<label>Currency <select name="currency"><option>USD</option><option>EUR</option><option>GBP</option><option>JPY</option><option>ETH</option></select></label>
+<label>Rail <select name="rail"><option value="simulator">simulator</option><option value="sim_chain">simulated chain (ETH)</option><option value="anvil">local chain (ETH)</option><option value="sepolia">Sepolia testnet (ETH)</option></select></label>
+<label>Description <input name="description" maxlength="500"></label>
+<button>Create</button></form></section>
+{{template "paymentTable" .Data}}
+{{template "foot"}}{{end}}
+
+{{define "payment"}}{{template "head" .}}{{$p := .Data.P}}
+<dl>
+<dt>Amount</dt><dd>{{money $p.Amount $p.Currency}}</dd>
+<dt>Status</dt><dd>{{template "status" $p.Status}} {{words $p.FailureReason}}</dd>
+<dt>Environment</dt><dd>{{template "env" $p.Environment}} {{words $p.Rail}}</dd>
+<dt>Fee</dt><dd>{{money $p.Fee $p.Currency}}</dd>
+<dt>Refunded</dt><dd>{{money $p.RefundedAmount $p.Currency}}</dd>
+<dt>Expires (UTC)</dt><dd>{{when $p.ExpiresAt}}</dd>
+{{with $p.Crypto}}<dt>Contract</dt><dd><code>{{.Contract}}</code></dd>
+<dt>Reference</dt><dd><code>{{.Reference}}</code></dd>
+<dt>Received</dt><dd>{{money .Received "ETH"}}</dd>
+<dt>Confirmations</dt><dd>{{.Confirmations}} (needs {{.Required}})</dd>
+<dt>Transaction</dt><dd><code>{{.TxHash}}</code></dd>{{end}}
+</dl>
+{{if and .Data.Open (eq $p.Rail "simulator") (eq $p.Status "requires_confirmation")}}
+<form method="post" action="/dashboard/payments/{{$p.ID}}/confirm" class="row">
+<label>Test payment method <select name="payment_method">{{range .Data.Methods}}<option>{{.}}</option>{{end}}</select></label>
+<button>Confirm</button></form>{{end}}
+{{if and .Data.Open .Data.CanSimulate}}
+<form method="post" action="/dashboard/payments/{{$p.ID}}/chain-pay"><button>Send test payment</button></form>{{end}}
+{{if and (eq $p.Status "succeeded") (eq $p.Rail "simulator") (lt $p.RefundedAmount $p.Amount)}}
+<form method="post" action="/dashboard/payments/{{$p.ID}}/refund" class="row">
+<input type="hidden" name="refunded" value="{{$p.RefundedAmount}}">
+<label>Refund amount <input name="amount" inputmode="decimal" placeholder="all remaining"></label>
+<label>Reason <input name="reason" maxlength="500"></label>
+<button>Refund</button></form>{{end}}
+{{if $p.Crypto}}<p><a href="/dashboard/payments/{{$p.ID}}">Refresh status</a></p>{{end}}
+<h2>Ledger entries</h2>{{range .Data.Entries}}{{template "entry" .}}{{else}}<p>Nothing is posted until funds are received.</p>{{end}}
+{{template "foot"}}{{end}}
+
+{{define "ledger"}}{{template "head" .}}
+<p>Balances are summed from journal lines on every request. Posted entries cannot be edited or deleted.</p>
+{{template "balanceTable" .Data.Balances}}
+<h2>Journal</h2>{{range .Data.Entries}}{{template "entry" .}}{{else}}<p>Nothing has been posted.</p>{{end}}
+{{with .Data.Older}}<p><a href="/dashboard/ledger?before={{.}}">Older entries</a></p>{{end}}
+{{template "foot"}}{{end}}
+
+{{define "webhooks"}}{{template "head" .}}
+{{with .Data.Secret}}<p class="notice">Signing secret, shown only now: <code>{{.}}</code></p>{{end}}
+<form method="post" action="/dashboard/webhooks" class="row">
+<label>Endpoint URL <input type="url" name="url" required></label><button>Add endpoint</button></form>
+<h2>Endpoints</h2>
+<div class="scroll"><table><thead><tr><th>URL</th><th>State</th><th>Actions</th></tr></thead><tbody>
+{{range .Data.Endpoints}}<tr><td><code>{{.URL}}</code></td><td>{{if .Enabled}}enabled{{else}}disabled{{end}}</td>
+<td>{{if .Enabled}}<form method="post" action="/dashboard/webhooks/{{.ID}}/rotate"><button>Rotate secret</button></form>
+<form method="post" action="/dashboard/webhooks/{{.ID}}/disable"><button>Disable</button></form>{{end}}</td></tr>
+{{else}}<tr><td colspan="3">No endpoints.</td></tr>{{end}}</tbody></table></div>
+<h2>Deliveries</h2>
+<div class="scroll"><table><thead><tr><th>Event</th><th>State</th><th class="num">Attempts</th><th>History</th></tr></thead><tbody>
+{{range .Data.Deliveries}}<tr><td>{{.EventType}}{{if .Replay}} (replay){{end}}<br><code>{{.EventID}}</code></td>
+<td>{{template "status" .Status}}</td><td class="num">{{.Attempts}}</td>
+<td>{{range .History}}<div>{{when .AttemptedAt}} · {{if .Error}}{{.Error}}{{else}}{{.StatusCode}}{{end}} · {{.DurationMS}} ms</div>{{end}}</td></tr>
+{{else}}<tr><td colspan="4">No deliveries.</td></tr>{{end}}</tbody></table></div>
+<h2>Events</h2>
+{{range .Data.Events}}<details><summary>{{when .CreatedAt}} · {{.Type}} · <code>{{.ID}}</code></summary>
+<pre>{{json .Data}}</pre>
+<form method="post" action="/dashboard/events/{{.ID}}/replay"><button>Replay</button></form></details>
+{{else}}<p>No events.</p>{{end}}
+{{template "foot"}}{{end}}
+
+{{define "reconciliation"}}{{template "head" .}}
+<p>Compares the ledger's clearing account with what the processor and chains report, and checks internal consistency.</p>
+<form method="post" action="/dashboard/reconciliation"><button>Run reconciliation</button></form>
+{{range .Data}}<section><h2>Run #{{.ID}} · {{when .CreatedAt}}</h2>
+<p>{{.Checked}} references checked, {{len .Issues}} issues.</p>
+{{if .Issues}}<div class="scroll"><table><thead><tr><th>Problem</th><th>Reference</th><th class="num">Ledger</th><th class="num">External</th></tr></thead><tbody>
+{{range .Issues}}<tr><td>{{words .Kind}}</td><td><code>{{.Reference}}</code></td><td class="num">{{money .Ledger .Currency}}</td><td class="num">{{money .External .Currency}}</td></tr>{{end}}
+</tbody></table></div>{{end}}</section>{{else}}<p>No runs yet.</p>{{end}}
+{{template "foot"}}{{end}}
+
+{{define "testnet"}}{{template "head" .}}
+<p><span class="env e-simulated">simulated</span> uses no blockchain.
+<span class="env e-local_chain">local chain</span> is a private development node.
+<span class="env e-testnet">testnet</span> is the public Sepolia network.</p>
+<h2>Configured rails</h2>
+<dl>{{range $rail, $contract := .Data.Rails}}<dt>{{words $rail}}</dt><dd><code>{{$contract}}</code></dd>{{end}}</dl>
+<h2>Chain payments</h2>{{template "paymentTable" .Data.Payments}}
+{{template "foot"}}{{end}}
+
+{{define "keys"}}{{template "head" .}}
+{{with .Data.Secret}}<p class="notice">New key, shown only now: <code>{{.}}</code></p>{{end}}
+<p>To rotate, create a new key, move your integration to it, then revoke the old one.</p>
+<form method="post" action="/dashboard/keys"><button>Create key</button></form>
+<div class="scroll"><table><thead><tr><th>Key</th><th>Created</th><th>Last used</th><th>Actions</th></tr></thead><tbody>
+{{range .Data.Keys}}<tr><td><code>{{.Prefix}}…</code></td><td>{{when .CreatedAt}}</td><td>{{with .LastUsedAt}}{{when .}}{{else}}never{{end}}</td>
+<td><form method="post" action="/dashboard/keys/{{.ID}}/revoke"><button>Revoke</button></form></td></tr>{{end}}</tbody></table></div>
+{{template "foot"}}{{end}}
+
+{{define "docs"}}{{template "head" .}}
+{{if .DemoKey}}<p class="notice">These calls need the real server from the source repository. This demo does not answer them.</p>{{end}}
+<p>The full contract is in <a href="/openapi.yaml">openapi.yaml</a>. Amounts are integers in minor units (ETH in gwei).</p>
+<h2>1. Create a payment</h2>
+<pre>curl -X POST "$BASE/v1/payments" \
+  -H "Authorization: Bearer $LG_KEY" \
+  -H "Idempotency-Key: order-1001" \
+  -d '{"amount": 4200, "currency": "USD", "description": "Order 1001"}'</pre>
+<h2>2. Confirm it with a test method</h2>
+<pre>curl -X POST "$BASE/v1/payments/$ID/confirm" \
+  -H "Authorization: Bearer $LG_KEY" \
+  -H "Idempotency-Key: order-1001-confirm" \
+  -d '{"payment_method": "tok_success"}'</pre>
+<p>Methods: <code>tok_success</code>, <code>tok_decline</code>, <code>tok_fail</code>, <code>tok_pending</code>, <code>tok_expire</code>, <code>tok_settle_short</code>, <code>tok_settle_missing</code>.</p>
+<h2>3. Refund part of it</h2>
+<pre>curl -X POST "$BASE/v1/payments/$ID/refunds" \
+  -H "Authorization: Bearer $LG_KEY" \
+  -H "Idempotency-Key: order-1001-refund-1" \
+  -d '{"amount": 1000, "reason": "Damaged item"}'</pre>
+<h2>4. Verify webhooks</h2>
+<p>Each delivery has a <code>LedgerGate-Signature: t=…,v1=…</code> header. Compute HMAC-SHA256 of <code>t + "." + raw body</code> with your secret, compare it in constant time with every <code>v1</code>, and reject timestamps older than five minutes. Deduplicate by the event <code>id</code>: retries and replays reuse it.</p>
+<pre>expected := hmac.New(sha256.New, []byte(secret))
+expected.Write([]byte(timestamp + "."))
+expected.Write(body)
+ok := hmac.Equal(signature, expected.Sum(nil))</pre>
+{{template "foot"}}{{end}}
