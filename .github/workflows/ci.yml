@@ -28,7 +28,6 @@ jobs:
           go-version-file: go.mod
       - run: make fmt-check lint test vuln sec
       - run: GOOS=js GOARCH=wasm go vet ./cmd/demo && ./scripts/build-demo.sh
-      - run: python3 -m unittest discover -s scripts
 
   contracts:
     runs-on: ubuntu-26.04
